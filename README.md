@@ -1,6 +1,6 @@
 # MaxMSP BLE Fork
 
-Custom fork of maxmsp-ble with improved Windows discovery output for cross-platform Witmotion support.
+A BLE Object for Max
 
 ## Install
 
