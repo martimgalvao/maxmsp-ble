@@ -112,21 +112,28 @@ void WinBleCentral::getFoundDeviceList()
 {
     for (size_t i = 0; i < discoveredPeripherals.size(); i++)
     {
+        std::string address = bluetoothAddressToString(discoveredPeripherals[i].BluetoothAddress());
+
+        std::wstring localNameW = discoveredPeripherals[i].Advertisement().LocalName().c_str();
+        std::string localName(localNameW.begin(), localNameW.end());
+        if (localName.empty())
+            localName = "<no name>";
+
         if (shouldReport)
-            object_post((t_object*)maxObjectRef, "%d, UUID: %s, RSSI: %d\n",
-                i,
-                bluetoothAddressToString(discoveredPeripherals[i].BluetoothAddress()).c_str(),
+            object_post((t_object*)maxObjectRef, "%d, Address: %s, Name: %s, RSSI: %d\n",
+                (int)i,
+                address.c_str(),
+                localName.c_str(),
                 (int)discoveredPeripherals[i].RawSignalStrengthInDBm());
 
         outputFoundDevice(
             maxObjectRef,
-            i,
-            bluetoothAddressToString(discoveredPeripherals[i].BluetoothAddress()).c_str(),
+            (unsigned long)i,
+            address.c_str(),
+            localName.c_str(),
             discoveredPeripherals[i].RawSignalStrengthInDBm());
     }
-
 }
-
 //--------------------------------------------------------------------------------------------
 void WinBleCentral::setRssiSensitivity(int rssiSensitivity)
 {
@@ -265,16 +272,21 @@ BluetoothLEAdvertisementReceivedEventArgs* WinBleCentral::getDeviceAtIndex(int i
 
 std::string WinBleCentral::winrtGuidToString(winrt::guid uuid)
 {
-    char uuidCStr[34];
+    char uuidCStr[40];
     uint64_t d6 = *((uint64_t*)&uuid.Data4[2]);
     if (uuid.Data2 == 0)
         sprintf(uuidCStr, "%04X", uuid.Data1);
     else
-        sprintf(uuidCStr, "%08X-%04X-%04X-%02X%02X-%06X", uuid.Data1, uuid.Data2, uuid.Data3, uuid.Data4[0], uuid.Data4[1], d6);
+        sprintf(uuidCStr, "%08X-%04X-%04X-%02X%02X-%012llX",
+            uuid.Data1,
+            uuid.Data2,
+            uuid.Data3,
+            uuid.Data4[0],
+            uuid.Data4[1],
+            (unsigned long long)d6);
     std::string guid = std::string(uuidCStr);
     return guid;
 }
-
 std::string WinBleCentral::bluetoothAddressToString(uint64_t address)
 {
     char addressStr[13];
@@ -391,9 +403,23 @@ void WinBleCentral::didDiscoverPeripheral(BluetoothLEAdvertisementWatcher watche
     {
         discoveredPeripheralUUIDs.push_back(eventArgs.BluetoothAddress());
         discoveredPeripherals.push_back(eventArgs);
+
+        std::string address = bluetoothAddressToString(eventArgs.BluetoothAddress());
+
+        std::wstring localNameW = eventArgs.Advertisement().LocalName().c_str();
+        std::string localName(localNameW.begin(), localNameW.end());
+        if (localName.empty())
+            localName = "<no name>";
+
         if (shouldReport)
             printDeviceDescription(eventArgs);
-        outputFoundDevice(maxObjectRef, discoveredPeripherals.size() - 1, bluetoothAddressToString(eventArgs.BluetoothAddress()).c_str(), eventArgs.RawSignalStrengthInDBm());
+
+        outputFoundDevice(
+            maxObjectRef,
+            (unsigned long)(discoveredPeripherals.size() - 1),
+            address.c_str(),
+            localName.c_str(),
+            eventArgs.RawSignalStrengthInDBm());
     }
 }
 
@@ -523,10 +549,19 @@ void WinBleCentral::postCharacteristicDescription() {}
 //--------------------------------------------------------------------------------------------
 void WinBleCentral::printDeviceDescription(BluetoothLEAdvertisementReceivedEventArgs device)
 {
-    if (shouldReport) object_post((t_object*)maxObjectRef, "Index: %d, Address: %s, RSSI: %d\n",
-        discoveredPeripherals.size() - 1,
-        bluetoothAddressToString(device.BluetoothAddress()).c_str(),
+    std::string address = bluetoothAddressToString(device.BluetoothAddress());
+
+    std::wstring localNameW = device.Advertisement().LocalName().c_str();
+    std::string localName(localNameW.begin(), localNameW.end());
+    if (localName.empty())
+        localName = "<no name>";
+
+    if (shouldReport) object_post((t_object*)maxObjectRef, "Index: %d, <Name: %s>, Address: %s, RSSI: %d\n",
+        (int)(discoveredPeripherals.size() - 1),
+        localName.c_str(),
+        address.c_str(),
         device.RawSignalStrengthInDBm());
+
     if (shouldReport) object_post((t_object*)maxObjectRef, "------------------------");
 }
 //--------------------------------------------------------------------------------------------
@@ -581,11 +616,13 @@ void WinBleCentral::didFailToReadValueForCharacteristic()
     if (shouldReport) object_post((t_object*)maxObjectRef, "Failed to Read Value");
 }
 
-void WinBleCentral::outputFoundDevice(MaxExternalObject* maxObjectPtr, unsigned long index, const char* uuid, int rssi)
+void WinBleCentral::outputFoundDevice(MaxExternalObject* maxObjectPtr, unsigned long index, const char* identifier, const char* name, int rssi)
 {
-    atom_setsym(maxObjectPtr->outputList + 0, gensym(uuid));
-    atom_setlong(maxObjectPtr->outputList + 1, (t_atom_long)rssi);
-    outlet_list(maxObjectPtr->device_status_outlet3, 0L, 2, maxObjectPtr->outputList);
+    atom_setlong(maxObjectPtr->outputList + 0, (t_atom_long)index);
+    atom_setsym(maxObjectPtr->outputList + 1, gensym(identifier));
+    atom_setsym(maxObjectPtr->outputList + 2, gensym(name));
+    atom_setlong(maxObjectPtr->outputList + 3, (t_atom_long)rssi);
+    outlet_list(maxObjectPtr->device_status_outlet3, 0L, 4, maxObjectPtr->outputList);
 }
 
 void WinBleCentral::onCharacteristicRead(MaxExternalObject* maxObjectPtr, const char* suuid, const char* cuuid, uint8_t* byteArray, size_t numBytes)

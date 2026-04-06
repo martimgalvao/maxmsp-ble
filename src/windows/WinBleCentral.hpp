@@ -179,7 +179,7 @@ private:
     /// @param index
     /// @param uuid
     /// @param rssi
-    void outputFoundDevice(MaxExternalObject* maxObjectPtr, unsigned long index, const char* uuid, int rssi);
+    void outputFoundDevice(MaxExternalObject* maxObjectPtr, unsigned long index, const char* identifier, const char* name, int rssi);
 
     void onCharacteristicRead(MaxExternalObject* maxObjectPtr, const char* suuid, const char* cuuid, uint8_t* byteArray, size_t numBytes);
     /// @brief keeps the GattCommunication status feedback a little tidier. Simply appends the status to the give string.
